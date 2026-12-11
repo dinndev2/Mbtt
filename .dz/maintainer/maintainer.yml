@@ -32,6 +32,13 @@ release:
   # manager: release-please
   # channels: [github-release]
 
+# handoff: coding dispatches to the developerz fleet (BYOVM). `fleet` needs no
+# `webhook_ref`: the fleet claims each task directly, and no external webhook fires.
+handoff:
+  mode: fleet
+  # go straight to coding rather than asking the reporter first.
+  ask_reporter_first: false
+
 # review:
 #   # The reviewer also reads .dz/maintainer/reviewer.md (proposed beside this file) at every review.
 #   depth: inline                 # `deep` also runs your own build/test/lint on the box
