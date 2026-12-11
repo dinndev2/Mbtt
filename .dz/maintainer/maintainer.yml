@@ -1,0 +1,48 @@
+# .dz/maintainer/maintainer.yml — how the developerz.ai maintainer agent may act on dinndev2/Mbtt.
+# Proposed by the developerz.ai maintainer agent for the maintainers of this repository; MERGING this pull request is the opt-in.
+# On a paid Maintain account the platform merges it once CI, review and its gate checks pass; otherwise a maintainer merges it.
+#
+# This is the CONSERVATIVE default: nothing merges and nothing ships without you.
+# The permissive knobs are below, commented — uncommenting one is a deliberate edit.
+# Full reference: https://developerz.ai/docs/maintainer-yml
+version: 1
+
+pr:
+  # The bot opens pull requests and drives them to green; YOU merge them.
+  # Set true once you trust the gates (CI green + review + branch protections).
+  auto_merge: false
+  # require_review: true          # never merge a head nobody reviewed
+  # large_threshold_lines: 500    # above this a PR is flagged as large
+  # Recommended, off until you write it: close a contributor pull request that has
+  # waited on its author this long, after two reminders. See /docs/stale-work.
+  # close_awaiting_author_after_days: 21
+  # On at 60 because this file exists: close a pull request with no activity
+  # this long. false turns it off. See /docs/maintainer-yml.
+  # close_inactive_after_days: 60
+
+# branches: on at 60 because this file exists. A branch with no new commit
+# this long is tagged archive/<branch>/<date> at its last commit, then deleted.
+# false keeps every branch. See /docs/maintainer-yml.
+# branches:
+#   close_inactive_after_days: 60
+
+release:
+  # No release is ever cut for you until you name a manager.
+  manager: none
+  # manager: release-please
+  # channels: [github-release]
+
+# review:
+#   # The reviewer also reads .dz/maintainer/reviewer.md (proposed beside this file) at every review.
+#   depth: inline                 # `deep` also runs your own build/test/lint on the box
+#   chat_auto_reply: true         # reply when a human answers one of our review threads
+#   request_changes: true         # a blocking finding posts REQUEST_CHANGES
+
+# triage:
+#   ask_for_repro: true
+#   # Recommended with it, and a second deliberate edit: close a report whose
+#   # repro request went unanswered. See /docs/stale-work.
+#   # close_unanswered_repro_after_days: 14
+#   # On at 60 because this file exists: close an issue with no activity
+#   # this long. false turns it off. See /docs/maintainer-yml.
+#   # close_inactive_after_days: 60
