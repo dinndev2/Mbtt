@@ -20,6 +20,8 @@ class Place < ApplicationRecord
     allow_destroy: true,
     reject_if: ->(attributes) { attributes["id"].blank? && attributes["image"].blank? }
 
+  before_validation :sync_location_from_coordinates
+
   # Number new photos after the existing ones. Done here, not per image, because
   # several arrive together and would each read the same max from the database.
   before_validation do
@@ -65,6 +67,12 @@ class Place < ApplicationRecord
   # Coordinates good enough to pin, but only `verified` is survey-grade.
   def coordinates_approximate?
     coord_status != "verified"
+  end
+
+  def sync_location_from_coordinates
+    self.location = if latitude.present? && longitude.present?
+      ProximitySearch.point_from_coordinates(longitude, latitude)
+    end
   end
 
   # True when the only trace of this place is a listing, not a visit.
