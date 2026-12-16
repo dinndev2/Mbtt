@@ -1,0 +1,34 @@
+databases:
+  - name: mbtt-production
+    databaseName: mbtt_production
+    user: mbtt
+    region: singapore
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: mbtt-api
+    runtime: ruby
+    region: singapore
+    plan: starter
+    rootDir: backend
+    buildCommand: bundle install && bundle exec rake assets:precompile
+    preDeployCommand: bundle exec rails db:migrate
+    startCommand: bundle exec puma -C config/puma.rb
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mbtt-production
+          property: connectionString
+      - key: RAILS_MASTER_KEY
+        sync: false
+      - key: RAILS_ENV
+        value: production
+      - key: RAILS_LOG_TO_STDOUT
+        value: "true"
+      - key: RAILS_SERVE_STATIC_FILES
+        value: "true"
+      - key: RAILS_MAX_THREADS
+        value: "5"

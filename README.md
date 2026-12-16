@@ -98,6 +98,12 @@ The app reads the API address from `VITE_API_URL` in
 `frontend/.env.development`, and the API only accepts requests from
 `http://localhost:5173` (see `backend/config/initializers/cors.rb`).
 
+## Deployment
+
+See the [deployment guide](docs/DEPLOYMENT.md) and the [Render deployment decision](docs/adr/0002-render-deployment.md).
+
+Live URL: pending provisioning and verification. Add the public HTTPS URL here only after the separate provisioning leg confirms it.
+
 ## License
 
 [MIT](LICENSE) © 2026 Din Penagunda
