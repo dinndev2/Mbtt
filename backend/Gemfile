@@ -2,7 +2,10 @@ source "https://rubygems.org"
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
 gem "rails", "~> 8.0.5"
-# Use sqlite3 as the database for Active Record
+# Use PostgreSQL with PostGIS for the primary database.
+gem "activerecord-postgis-adapter"
+gem "pg"
+# Use SQLite for auxiliary databases such as Solid Cache, Queue, and Cable.
 gem "sqlite3", ">= 2.1"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
