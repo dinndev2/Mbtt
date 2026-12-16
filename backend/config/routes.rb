@@ -7,6 +7,8 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
+      get "nearby", to: "proximity#nearby"
+      get "terminals/nearest", to: "proximity#nearest_terminals"
       resources :bundles, only: [:show, :index]
       resources :sessions, only: [:create] do
         collection do

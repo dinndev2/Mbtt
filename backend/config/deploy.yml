@@ -1,3 +1,7 @@
+<% unless ENV["POSTGIS_CUTOVER_VERIFIED"].to_s.match?(/\A[0-9a-f]{64}\z/) %>
+  <% raise "Production deploy blocked: run script/migrate_sqlite_to_postgis and set POSTGIS_CUTOVER_VERIFIED to its verified backup SHA256" %>
+<% end %>
+
 # Name of your application. Used to uniquely configure containers.
 service: backend
 
@@ -35,6 +39,7 @@ registry:
 env:
   secret:
     - RAILS_MASTER_KEY
+    - PGPASSWORD
   clear:
     # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
     # When you start using multiple servers, you should split out job processing to a dedicated machine.
@@ -46,9 +51,10 @@ env:
     # Set number of cores available to the application on each server (default: 1).
     # WEB_CONCURRENCY: 2
 
-    # Match this to any external database server to configure Active Record correctly
-    # Use backend-db for a db accessory server on same machine via local kamal docker network.
-    # DB_HOST: 192.168.0.2
+    # PGPASSWORD must match the POSTGRES_PASSWORD used by the db accessory below.
+    # POSTGIS_CUTOVER_VERIFIED is a release gate. Set it locally to the backup
+    # SHA256 printed by the importer, only after its row-by-row verification passes.
+    DATABASE_URL: postgres://backend@backend-db/backend_production
 
     # Log everything from Rails
     # RAILS_LOG_LEVEL: debug
@@ -62,7 +68,8 @@ aliases:
   dbc: app exec --interactive --reuse "bin/rails dbconsole"
 
 
-# Use a persistent storage volume for sqlite database files and local Active Storage files.
+# Keep this volume through the database cutover to preserve the existing SQLite data
+# until it has been imported into PostGIS and the import has been verified.
 # Recommended to change this to a mounted volume path that is backed up off server.
 volumes:
   - "backend_storage:/rails/storage"
@@ -91,23 +98,19 @@ builder:
 # ssh:
 #   user: app
 
-# Use accessory services (secrets come from .kamal/secrets).
-# accessories:
-#   db:
-#     image: mysql:8.0
-#     host: 192.168.0.2
-#     # Change to 3306 to expose port to the world instead of just local network.
-#     port: "127.0.0.1:3306:3306"
-#     env:
-#       clear:
-#         MYSQL_ROOT_HOST: '%'
-#       secret:
-#         - MYSQL_ROOT_PASSWORD
-#     files:
-#       - config/mysql/production.cnf:/etc/mysql/my.cnf
-#       - db/production.sql:/docker-entrypoint-initdb.d/setup.sql
-#     directories:
-#       - data:/var/lib/mysql
+# Use a persistent PostGIS accessory for geography queries.
+accessories:
+  db:
+    image: postgis/postgis:16-3.4
+    host: 192.168.0.1
+    env:
+      clear:
+        POSTGRES_DB: backend_production
+        POSTGRES_USER: backend
+      secret:
+        - POSTGRES_PASSWORD
+    directories:
+      - data:/var/lib/postgresql/data
 #   redis:
 #     image: redis:7.0
 #     host: 192.168.0.2

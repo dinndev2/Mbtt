@@ -17,8 +17,18 @@ class Stop < ApplicationRecord
   validates :name, presence: true
   validates :latitude, inclusion: { in: -90..90 }, allow_nil: true
   validates :longitude, inclusion: { in: -180..180 }, allow_nil: true
+  before_validation :sync_location
 
   scope :terminals, -> { where(location_type: :station) }
+  def sync_location
+    if latitude.present? && longitude.present? && latitude.to_f.between?(-90, 90) && longitude.to_f.between?(-180, 180)
+      factory = RGeo::Geographic.spherical_factory(srid: 4326)
+      self.location = factory.point(longitude.to_f, latitude.to_f)
+    else
+      self.location = nil
+    end
+  end
+
   # Which island the stop sits on. Derived from the GTFS zone, which was
   # already drawn along municipality lines -- no municipality straddles two
   # islands, so the mapping is a lookup and not a judgement call. "Luzon"

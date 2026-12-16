@@ -26,6 +26,7 @@ class Place < ApplicationRecord
     next_seq = images.map(&:seq).compact.max.to_i
     images.each { |image| image.seq ||= (next_seq += 1) }
   end
+  before_validation :sync_location
 
   scope :surveyed,     -> { where(coord_status: "verified") }
   scope :needs_survey, -> { where(coord_status: %w[needs_survey town_centroid]) }
@@ -45,6 +46,8 @@ class Place < ApplicationRecord
 
   validates :name, presence: true
   validates :prominence_tier, inclusion: { in: TIERS }, allow_nil: true
+  validates :latitude, inclusion: { in: -90..90 }, allow_nil: true
+  validates :longitude, inclusion: { in: -180..180 }, allow_nil: true
 
   # The distinct ways in, in preference order -- "A" is the one to show first.
   def access_options
@@ -65,6 +68,15 @@ class Place < ApplicationRecord
   # Coordinates good enough to pin, but only `verified` is survey-grade.
   def coordinates_approximate?
     coord_status != "verified"
+  end
+
+  def sync_location
+    if latitude.present? && longitude.present? && latitude.to_f.between?(-90, 90) && longitude.to_f.between?(-180, 180)
+      factory = RGeo::Geographic.spherical_factory(srid: 4326)
+      self.location = factory.point(longitude.to_f, latitude.to_f)
+    else
+      self.location = nil
+    end
   end
 
   # True when the only trace of this place is a listing, not a visit.

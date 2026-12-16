@@ -1,0 +1,321 @@
+#!/usr/bin/env ruby
+# Safely copy the existing primary SQLite database into a prepared PostGIS
+# database. Run from the deployed app container while its SQLite storage volume
+# is still mounted. This command never changes the SQLite source.
+
+require "bigdecimal"
+require "digest"
+require "date"
+require "fileutils"
+require "json"
+require "securerandom"
+require "time"
+require "sqlite3"
+require "pg"
+
+INTERNAL_TABLES = %w[schema_migrations ar_internal_metadata].freeze
+BATCH_SIZE = 250
+
+
+def required_env(name)
+  value = ENV[name]
+  raise "Missing required environment variable: #{name}" if value.nil? || value.empty?
+  value
+end
+
+
+def quote_pg(connection, identifier)
+  connection.quote_ident(identifier)
+end
+
+
+def quote_sqlite(identifier)
+  %Q("#{identifier.gsub('"', '""')}")
+end
+
+
+def pg_tables(connection)
+  connection.exec(<<~SQL).map { |row| row.fetch("table_name") }
+    SELECT table_name
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+  SQL
+end
+
+
+def sqlite_tables(database)
+  database.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .flatten
+    .reject { |name| INTERNAL_TABLES.include?(name) }
+    .sort
+end
+
+
+def sqlite_columns(database, table)
+  database.execute("PRAGMA table_info(#{quote_sqlite(table)})").map do |cid, name, type, not_null, default, primary_key|
+    { "cid" => cid, "name" => name, "type" => type, "notnull" => not_null, "dflt_value" => default, "pk" => primary_key }
+  end
+end
+
+
+def column_types(connection, table)
+  connection.exec_params(<<~SQL, [table]).each_with_object({}) do |row, types|
+    SELECT column_name, data_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = $1
+  SQL
+    types[row.fetch("column_name")] = row.fetch("data_type")
+  end
+end
+
+
+def foreign_key_order(connection, tables)
+  dependencies = tables.to_h { |table| [table, []] }
+  connection.exec(<<~SQL).each do |row|
+    SELECT child.relname AS child, parent.relname AS parent
+    FROM pg_constraint constraint_row
+    JOIN pg_class child ON child.oid = constraint_row.conrelid
+    JOIN pg_namespace child_schema ON child_schema.oid = child.relnamespace
+    JOIN pg_class parent ON parent.oid = constraint_row.confrelid
+    WHERE constraint_row.contype = 'f'
+      AND child_schema.nspname = 'public'
+  SQL
+    child = row.fetch("child")
+    parent = row.fetch("parent")
+    dependencies[child] << parent if dependencies.key?(child) && dependencies.key?(parent) && child != parent
+  end
+
+  ordered = []
+  until dependencies.empty?
+    ready = dependencies.select { |_table, parents| (parents - ordered).empty? }.keys
+    raise "PostGIS schema has cyclic foreign keys; import was not started" if ready.empty?
+
+    ordered.concat(ready)
+    ready.each { |table| dependencies.delete(table) }
+  end
+  ordered
+end
+
+
+def canonical(value, data_type)
+  return nil if value.nil?
+
+  case data_type
+  when "boolean"
+    [true, 1, "1", "t", "true"].include?(value)
+  when "date"
+    Date.parse(value.to_s).iso8601
+  when "time without time zone", "time with time zone"
+    Time.parse(value.to_s).strftime("%H:%M:%S.%6N%:z")
+  when "timestamp without time zone", "timestamp with time zone"
+    Time.parse(value.to_s).utc.iso8601(6)
+  when "numeric", "integer", "bigint", "smallint", "real", "double precision"
+    BigDecimal(value.to_s).to_s("F").sub(/\.0+\z/, "").sub(/(\.\d*?)0+\z/, "\\1")
+  when "json", "jsonb"
+    JSON.parse(value.is_a?(String) ? value : JSON.generate(value))
+      .then { |parsed| JSON.generate(sort_json(parsed)) }
+  else
+    value
+  end
+end
+
+
+def sort_json(value)
+  case value
+  when Hash
+    value.sort.to_h { |key, entry| [key, sort_json(entry)] }
+  when Array
+    value.map { |entry| sort_json(entry) }
+  else
+    value
+  end
+end
+
+
+def row_order(columns)
+  primary_keys = columns.select { |column| column.fetch("pk").to_i.positive? }
+  order_columns = primary_keys.empty? ? columns : primary_keys
+  order_columns.sort_by { |column| column.fetch("pk").to_i.zero? ? columns.index(column) : column.fetch("pk").to_i }
+    .map { |column| column.fetch("name") }
+end
+
+
+def table_sql(connection, table, columns, order_by)
+  names = columns.map { |column| quote_pg(connection, column) }.join(", ")
+  ordering = order_by.map { |column| quote_pg(connection, column) }.join(", ")
+  "SELECT #{names} FROM public.#{quote_pg(connection, table)} ORDER BY #{ordering}"
+end
+
+
+def each_pg_row(connection, sql)
+  return enum_for(__method__, connection, sql) unless block_given?
+
+  cursor = "sqlite_import_#{SecureRandom.hex(8)}"
+  connection.exec("DECLARE #{cursor} NO SCROLL CURSOR FOR #{sql}")
+  begin
+    loop do
+      result = connection.exec("FETCH FORWARD #{BATCH_SIZE} FROM #{cursor}")
+      break if result.ntuples.zero?
+      result.each { |row| yield row.values }
+    end
+  ensure
+    connection.exec("CLOSE #{cursor}")
+  end
+end
+
+
+def verify_table!(source, target, table, source_columns, target_types)
+  columns = source_columns.map { |column| column.fetch("name") }
+  order_by = row_order(source_columns)
+  source_sql = "SELECT #{columns.map { |column| quote_sqlite(column) }.join(', ')} " \
+    "FROM #{quote_sqlite(table)} ORDER BY #{order_by.map { |column| quote_sqlite(column) }.join(', ')}"
+  target_sql = table_sql(target, table, columns, order_by)
+  target_rows = each_pg_row(target, target_sql)
+  count = 0
+
+  source.execute(source_sql).each do |source_row|
+    begin
+      target_row = target_rows.next
+    rescue StopIteration
+      raise "PostGIS table #{table} has fewer rows than SQLite"
+    end
+
+    source_values = source_row.each_with_index.map do |value, index|
+      canonical(value, target_types.fetch(columns[index]))
+    end
+    target_values = target_row.each_with_index.map do |value, index|
+      canonical(value, target_types.fetch(columns[index]))
+    end
+    raise "Data mismatch in PostGIS table #{table}; import was not verified" unless source_values == target_values
+
+    count += 1
+  end
+
+  begin
+    target_rows.next
+    raise "PostGIS table #{table} has more rows than SQLite"
+  rescue StopIteration
+    count
+  end
+end
+
+
+def insert_table!(source, target, table, source_columns)
+  columns = source_columns.map { |column| column.fetch("name") }
+  quoted_columns = columns.map { |column| quote_pg(target, column) }.join(", ")
+  placeholders = (1..columns.length).map { |index| "$#{index}" }.join(", ")
+  insert_sql = "INSERT INTO public.#{quote_pg(target, table)} (#{quoted_columns}) VALUES (#{placeholders})"
+  order_by = row_order(source_columns)
+  query = "SELECT #{columns.map { |column| quote_sqlite(column) }.join(', ')} " \
+    "FROM #{quote_sqlite(table)} ORDER BY #{order_by.map { |column| quote_sqlite(column) }.join(', ')}"
+  batch = []
+
+  source.execute(query).each do |row|
+    batch << row
+    if batch.length == BATCH_SIZE
+      batch.each { |values| target.exec_params(insert_sql, values) }
+      batch.clear
+    end
+  end
+  batch.each { |values| target.exec_params(insert_sql, values) }
+end
+
+
+def refresh_sequence!(connection, table)
+  table_name = "public.#{quote_pg(connection, table)}"
+  sequence = connection.exec_params("SELECT pg_get_serial_sequence($1, 'id') AS sequence", [table_name]).first.fetch("sequence")
+  return unless sequence
+
+  connection.exec_params(<<~SQL, [table_name])
+    SELECT setval(pg_get_serial_sequence($1, 'id'),
+      GREATEST(COALESCE(MAX(id), 1), 1), MAX(id) IS NOT NULL)
+    FROM public.#{quote_pg(connection, table)}
+  SQL
+end
+
+
+def populate_locations!(connection)
+  { "places" => %w[latitude longitude], "stops" => %w[latitude longitude] }.each do |table, coordinates|
+    next unless pg_tables(connection).include?(table)
+
+    columns = column_types(connection, table)
+    next unless (coordinates + ["location"]).all? { |column| columns.key?(column) }
+
+    connection.exec(<<~SQL)
+      UPDATE public.#{quote_pg(connection, table)}
+      SET location = ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography
+      WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+        AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180
+    SQL
+  end
+end
+
+source_path = File.expand_path(required_env("SQLITE_DATABASE_PATH"))
+backup_path = File.expand_path(required_env("SQLITE_BACKUP_PATH"))
+raise "SQLite source database does not exist" unless File.file?(source_path)
+raise "SQLite backup path must differ from the source database" if source_path == backup_path
+raise "Refusing to overwrite an existing SQLite backup" if File.exist?(backup_path)
+
+FileUtils.mkdir_p(File.dirname(backup_path))
+source = SQLite3::Database.new(source_path)
+source.execute("PRAGMA busy_timeout = 5000")
+source.execute("VACUUM INTO '#{backup_path.gsub("'", "''")}'")
+raise "SQLite backup was not created" unless File.file?(backup_path) && File.size(backup_path).positive?
+backup_sha256 = Digest::SHA256.file(backup_path).hexdigest
+source.close
+source = SQLite3::Database.new(backup_path)
+
+begin
+  target = PG.connect(required_env("POSTGIS_DATABASE_URL"))
+  tables = sqlite_tables(source)
+  target_table_names = pg_tables(target)
+  missing = tables - target_table_names
+  raise "PostGIS schema is missing source tables: #{missing.join(', ')}" unless missing.empty?
+
+  source_columns = tables.to_h do |table|
+    columns = sqlite_columns(source, table)
+    target_names = column_types(target, table).keys
+    missing_columns = columns.map { |column| column.fetch("name") } - target_names
+    raise "PostGIS table #{table} is missing SQLite columns: #{missing_columns.join(', ')}" unless missing_columns.empty?
+    raise "SQLite table #{table} has no columns" if columns.empty?
+
+    [table, columns]
+  end
+
+  ordered_tables = foreign_key_order(target, tables)
+  target.exec("BEGIN")
+  committed = false
+  begin
+    nonempty = tables.any? do |table|
+      target.exec("SELECT 1 FROM public.#{quote_pg(target, table)} LIMIT 1").ntuples.positive?
+    end
+
+    if nonempty
+      tables.each do |table|
+        count = verify_table!(source, target, table, source_columns.fetch(table), column_types(target, table))
+        puts "Verified #{table}: #{count} rows"
+      end
+    else
+      ordered_tables.each do |table|
+        insert_table!(source, target, table, source_columns.fetch(table))
+        refresh_sequence!(target, table)
+      end
+      populate_locations!(target)
+      tables.each do |table|
+        count = verify_table!(source, target, table, source_columns.fetch(table), column_types(target, table))
+        puts "Verified #{table}: #{count} rows"
+      end
+    end
+    target.exec("COMMIT")
+    committed = true
+  ensure
+    target.exec("ROLLBACK") unless committed
+  end
+
+  puts "SQLite backup created at #{backup_path}"
+  puts "SQLite to PostGIS import and row verification succeeded."
+  puts "POSTGIS_CUTOVER_VERIFIED=#{backup_sha256}"
+ensure
+  target&.close
+  source.close
+end
