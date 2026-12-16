@@ -473,4 +473,12 @@ History.find_or_create_by!(user: local, trip: trip)
     island.description = attributes[:description]
   end
 end
-User.create!(email: 'admin@example.com', password: 'password', password_confirmation: 'password') if Rails.env.development?
+if Rails.env.development? && ENV["DEVELOPMENT_ADMIN_PASSWORD"].present?
+  email = ENV.fetch("DEVELOPMENT_ADMIN_EMAIL", "admin@example.com")
+  User.find_or_create_by!(email: email) do |user|
+    user.name = "Development admin"
+    user.commuter_type = :admin
+    user.password = ENV.fetch("DEVELOPMENT_ADMIN_PASSWORD")
+    user.password_confirmation = ENV.fetch("DEVELOPMENT_ADMIN_PASSWORD")
+  end
+end

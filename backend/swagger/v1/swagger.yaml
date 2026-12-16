@@ -1,0 +1,274 @@
+openapi: 3.0.1
+info:
+  title: Masbate Transit API
+  version: v1
+  description: >-
+    API for the Masbate province island network. Habal-habal are motorcycle
+    rides, tricycles connect local terminals, pumpboats are small outrigger
+    boats, and RoRo ferries carry vehicles and passengers. Availability and
+    fares are research estimates, not live status.
+servers:
+  - url: http://localhost:3000
+paths:
+  /api/v1/bundles:
+    get:
+      tags: [Bundles]
+      summary: Returns the complete cacheable offline snapshot
+      description: Returns all bundled browse data in one response. This snapshot is intentionally not paginated.
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Traveller's origin island
+          schema: { type: string }
+        - name: island
+          in: query
+          required: false
+          description: Optional destination island filter
+          schema: { type: string }
+        - name: pax
+          in: query
+          required: false
+          description: Party size, clamped to 1 through 20
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Complete cacheable snapshot
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string, example: 'public, max-age=300' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BundleSnapshot' }
+              example:
+                categories: []
+                places: []
+                islands: []
+                stops: []
+                advisories: []
+                meta: { pax: 1, currency: PHP }
+        '304':
+          description: Snapshot is unchanged
+          headers: { ETag: { schema: { type: string } } }
+        '429':
+          description: Per-IP snapshot limit exceeded
+          headers: { Retry-After: { schema: { type: integer } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RateLimitError' }
+              example: { error: { code: rate_limited, message: 'Rate limit exceeded. Try again later.' } }
+  /api/v1/places:
+    get:
+      tags: [Places]
+      summary: Lists the authenticated, paginated places collection
+      description: Requires an admin session. Results are ordered by name and id. page defaults to 1; per_page defaults to 25 and is clamped to 100.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: One-based page, default 1
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          required: false
+          description: Page size, default 25, maximum 100
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: Places and pagination metadata
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string, example: 'private, max-age=60' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlacesPage' }
+              example:
+                places: []
+                meta: { page: 1, per_page: 25, total_pages: 0, total_count: 0 }
+        '304': { description: Place page is unchanged, headers: { ETag: { schema: { type: string } } } }
+        '403':
+          description: Admin authentication required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthenticationError' }
+              example: { authenticated: false, error: 'You must be logged in as an admin' }
+        '429':
+          description: Per-IP places read limit exceeded
+          headers: { Retry-After: { schema: { type: integer } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RateLimitError' }
+    post:
+      tags: [Places]
+      summary: Creates a place
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '200': { description: Place created, content: { application/json: { schema: { $ref: '#/components/schemas/PlaceResponse' } } } }
+        '403': { description: Admin authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/AuthenticationError' } } } }
+        '422': { description: Place validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationError' } } } }
+  /api/v1/places/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Place identifier
+        schema: { type: integer }
+    patch:
+      tags: [Places]
+      summary: Updates a place
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '200': { description: Place updated, content: { application/json: { schema: { $ref: '#/components/schemas/PlaceResponse' } } } }
+        '403': { description: Admin authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/AuthenticationError' } } } }
+        '422': { description: Place validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationError' } } } }
+    put:
+      tags: [Places]
+      summary: Updates a place
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '200': { description: Place updated, content: { application/json: { schema: { $ref: '#/components/schemas/PlaceResponse' } } } }
+    delete:
+      tags: [Places]
+      summary: Deletes a non-original place
+      security: [{ sessionCookie: [] }]
+      responses:
+        '204': { description: Place deleted }
+        '403': { description: Admin authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/AuthenticationError' } } } }
+  /api/v1/sessions:
+    post:
+      tags: [Sessions]
+      summary: Creates an authenticated session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionCredentials' }
+      responses:
+        '200':
+          description: Session created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+              example: { id: 1, email: admin@example.test, name: 'API admin' }
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionError' }
+              example: { error: 'Invalid email or password' }
+  /api/v1/sessions/show:
+    get:
+      tags: [Sessions]
+      summary: Shows the current session
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Authenticated session, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '401': { description: No active session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionError' } } } }
+  /api/v1/sessions/destroy:
+    delete:
+      tags: [Sessions]
+      summary: Destroys the current session
+      security: [{ sessionCookie: [] }]
+      responses:
+        '204': { description: Session destroyed }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: _session
+  schemas:
+    BundleSnapshot:
+      type: object
+      required: [categories, places, islands, stops, advisories, meta]
+      properties:
+        categories: { type: array, items: { type: object } }
+        places: { type: array, items: { type: object } }
+        islands: { type: array, items: { type: object } }
+        stops: { type: array, items: { type: object } }
+        advisories: { type: array, items: { type: object } }
+        meta:
+          type: object
+          properties:
+            pax: { type: integer }
+            currency: { type: string }
+    PlacesPage:
+      type: object
+      required: [places, meta]
+      properties:
+        places: { type: array, items: { type: object } }
+        meta:
+          type: object
+          required: [page, per_page, total_pages, total_count]
+          properties:
+            page: { type: integer }
+            per_page: { type: integer }
+            total_pages: { type: integer }
+            total_count: { type: integer }
+    PlaceInput:
+      type: object
+      properties:
+        place:
+          type: object
+          properties:
+            name: { type: string }
+    PlaceResponse:
+      type: object
+      required: [place]
+      properties:
+        place: { type: object }
+    RateLimitError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: rate_limited }
+            message: { type: string }
+    AuthenticationError:
+      type: object
+      required: [authenticated, error]
+      properties:
+        authenticated: { type: boolean }
+        error: { type: string }
+    ValidationError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: array, items: { type: string } }
+    SessionCredentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    Session:
+      type: object
+      required: [id, email, name]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        name: { type: string }
+    SessionError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }

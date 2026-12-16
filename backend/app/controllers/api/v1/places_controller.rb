@@ -2,9 +2,22 @@ class Api::V1::PlacesController < ApplicationsController
   before_action :check_if_authenticated_and_admin_response
 
   def index
-    places = Place.all
+    page = positive_integer_param(:page, default: 1)
+    per_page = positive_integer_param(:per_page, default: 25).clamp(1, 100)
+    scope = Place.order(:name, :id)
+    total_count = scope.count
+    total_pages = (total_count.to_f / per_page).ceil
+    places = scope.offset((page - 1) * per_page).limit(per_page)
+    payload = {
+      places: PlaceSerializer.many(places),
+      meta: { page: page, per_page: per_page, total_pages: total_pages, total_count: total_count }
+    }
+    expires_in 1.minute, public: false
+    fresh_when etag: payload, public: false
+    return if performed?
+
     render json: {
-      places: PlaceSerializer.many(places)
+      places: payload[:places], meta: payload[:meta]
     }, status: :ok
   end
 
@@ -48,6 +61,13 @@ class Api::V1::PlacesController < ApplicationsController
   end
   
   private
+
+  def positive_integer_param(name, default:)
+    value = Integer(params[name], 10)
+    value.positive? ? value : default
+  rescue ArgumentError, TypeError
+    default
+  end
 
   def check_if_authenticated_and_admin_response
     if !check_if_authenticated_and_admin

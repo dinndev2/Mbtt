@@ -1,279 +1,90 @@
-# Data Model
+# Data model
 
-ERD and entity definitions, derived from `backend/db/schema.rb` at version
-`2026_08_17_091000` and the association declarations in `backend/app/models/`.
+This reference describes the Rails schema at `backend/db/schema.rb` version `2026_10_25_075729` and associations in `backend/app/models/`. It is for maintainers changing imported data or the API payload. The schema uses SQLite and ordinary decimal latitude/longitude fields, not PostGIS geometry.
 
-The transit half of the schema mirrors [GTFS Schedule](https://gtfs.org/documentation/schedule/reference/)
-one table per file, so the hand-collected feed in [`data/gtfs/`](../data/gtfs/)
-maps across without translation. Every GTFS-derived table keeps the feed's own
-identifier in a `gtfs_id` column, unique and indexed, which is what re-imports
-match on.
-
-## ERD
+## Relationship diagram
 
 ```mermaid
 erDiagram
-    agencies ||--o{ routes           : "agency_id"
-    agencies ||--o{ fares            : "agency_id"
-    vihicles ||--o{ routes           : "vihicle_id"
-    routes   ||--o{ trips            : "route_id"
-    routes   ||--o{ fare_rules       : "route_id"
-    services ||--o{ trips            : "service_id"
-    services ||--o{ service_exceptions : "service_id"
-    trips    ||--o{ stop_times       : "trip_id"
-    trips    ||--o{ frequencies      : "trip_id"
-    trips    ||--o{ histories        : "trip_id"
-    stops    ||--o{ stop_times       : "stop_id"
-    stops    ||--o{ stops            : "parent_stop_id"
-    stops    ||--o{ places           : "stop_id"
-    fares    ||--o{ fare_rules       : "fare_id"
-    places   ||--o{ place_categories : "place_id"
-    categories ||--o{ place_categories : "category_id"
-    users    ||--o{ histories        : "user_id"
-
-    agencies {
-        bigint id       PK
-        string gtfs_id  UK
-        string name
-        string url
-        string timezone "default Asia/Manila"
-        string lang
-        string phone
-        string email
-    }
-
-    stops {
-        bigint  id             PK
-        string  gtfs_id        UK
-        string  code
-        string  name
-        text    description
-        decimal latitude       "9,6"
-        decimal longitude      "9,6"
-        string  zone_id        "indexed, fare zone"
-        integer location_type  "enum: boarding/station"
-        bigint  parent_stop_id FK "self-reference"
-        integer wheelchair_boarding "enum: unknown/accessible/not_accessible"
-    }
-
-    routes {
-        bigint  id         PK
-        string  gtfs_id    UK
-        bigint  agency_id  FK
-        bigint  vihicle_id FK
-        string  short_name
-        string  long_name
-        text    description
-        integer route_type "enum: road=3/ferry=4"
-        string  color
-        string  text_color
-    }
-
-    services {
-        bigint  id         PK
-        string  gtfs_id    UK
-        boolean monday
-        boolean tuesday
-        boolean wednesday
-        boolean thursday
-        boolean friday
-        boolean saturday
-        boolean sunday
-        date    start_date
-        date    end_date
-    }
-
-    service_exceptions {
-        bigint  id             PK
-        bigint  service_id     FK
-        date    date
-        integer exception_type "enum: added=1/removed=2"
-    }
-
-    trips {
-        bigint  id         PK
-        string  gtfs_id    UK
-        bigint  route_id   FK
-        bigint  service_id FK
-        string  headsign
-        integer direction  "enum: outbound=0/inbound=1"
-    }
-
-    stop_times {
-        bigint  id                  PK
-        bigint  trip_id             FK
-        bigint  stop_id             FK
-        integer stop_sequence       "unique per trip"
-        time    arrival_time        "nullable at unsurveyed stops"
-        time    departure_time
-        integer pickup_type         "enum, 3 = arrange with driver"
-        integer drop_off_type
-        boolean timepoint           "false = approximate"
-        decimal shape_dist_traveled "8,3 km from trip start"
-    }
-
-    frequencies {
-        bigint  id           PK
-        bigint  trip_id      FK
-        time    start_time
-        time    end_time
-        integer headway_secs
-        boolean exact_times  "false = leaves when full"
-    }
-
-    fares {
-        bigint  id             PK
-        string  gtfs_id        UK
-        bigint  agency_id      FK "nullable"
-        decimal price          "8,2"
-        string  currency       "default PHP"
-        integer payment_method "enum: on_board/before_boarding"
-        integer transfers
-        integer transfer_duration
-    }
-
-    fare_rules {
-        bigint id               PK
-        bigint fare_id          FK
-        bigint route_id         FK "nullable"
-        string origin_zone      "matches stops.zone_id"
-        string destination_zone
-        string contains_zone
-    }
-
-    vihicles {
-        bigint  id         PK
-        string  name
-        string  slug       UK
-        text    description
-        integer route_type "enum: road=3/ferry=4"
-    }
-
-    places {
-        bigint  id        PK
-        string  name
-        text    description
-        decimal latitude  "9,6"
-        decimal longitude "9,6"
-        string  image_url
-        bigint  stop_id   FK "nullable, where to board"
-    }
-
-    categories {
-        bigint id   PK
-        string name
-        string slug UK
-        text   description
-    }
-
-    place_categories {
-        bigint id          PK
-        bigint place_id    FK
-        bigint category_id FK
-    }
-
-    users {
-        bigint  id            PK
-        string  name
-        integer commuter_type "default 0, enum: local/traveller"
-    }
-
-    histories {
-        bigint id      PK
-        bigint user_id FK "indexed, no DB constraint"
-        bigint trip_id FK
-    }
+    agencies ||--o{ routes : agency_id
+    agencies o|--o{ fares : agency_id
+    vihicles ||--o{ routes : vihicle_id
+    vihicles o|--o{ fare_legs : vihicle_id
+    routes ||--o{ trips : route_id
+    routes ||--o{ fare_rules : route_id
+    fare_legs o|--o{ routes : fare_leg_id
+    services ||--o{ trips : service_id
+    services ||--o{ service_exceptions : service_id
+    trips ||--o{ stop_times : trip_id
+    trips ||--o{ frequencies : trip_id
+    trips ||--o{ histories : trip_id
+    stops ||--o{ stop_times : stop_id
+    stops o|--o{ fare_legs : from_stop_id
+    stops o|--o{ fare_legs : to_stop_id
+    stops o|--o{ places : stop_id
+    stops ||--o| stops : parent_stop_id
+    stops o|--o| fares : stop_id
+    fares ||--o{ fare_rules : fare_id
+    fare_legs ||--o{ last_trips : fare_leg_id
+    stops ||--o{ last_trips : board_stop_id
+    places ||--o{ place_access_legs : place_id
+    fare_legs ||--o{ place_access_legs : fare_leg_id
+    places ||--o{ place_fees : place_id
+    places ||--o{ place_categories : place_id
+    categories ||--o{ place_categories : category_id
+    places ||--o{ place_vihicles : place_id
+    vihicles ||--o{ place_vihicles : vihicle_id
+    users ||--o{ histories : user_id
+    places ||--o{ images : imageable
+    stops ||--o{ images : imageable
 ```
 
-`created_at` / `updated_at` are omitted above; every table carries them.
+`o|` marks an optional association. Images use Rails polymorphic ownership, so `imageable_type` and `imageable_id` identify either a place or a stop. The ERD shows model associations; inspect the schema for which links also have database foreign-key constraints. In particular, `histories.user_id` has an index but no database foreign key.
 
-## Entities
+## Data groups
 
-### GTFS-derived
+### Destinations and access
 
-| Table | GTFS file | Notes |
-| --- | --- | --- |
-| `agencies` | `agency.txt` | Operator of a route. Informal modes get an umbrella agency, since `routes.agency_id` is required. |
-| `stops` | `stops.txt` | Boarding points. `location_type: :station` marks a terminal; its bays point back via `parent_stop_id`. |
-| `routes` | `routes.txt` | A named origin–destination service for one mode. |
-| `services` | `calendar.txt` | A weekly running pattern, reused by many trips. |
-| `service_exceptions` | `calendar_dates.txt` | Holiday and fiesta overrides. |
-| `trips` | `trips.txt` | One departure, or one representative run for a frequency-based route. |
-| `stop_times` | `stop_times.txt` | The ordered stops of a trip, with times. |
-| `frequencies` | `frequencies.txt` | "A vehicle roughly every N seconds between these hours." |
-| `fares` / `fare_rules` | `fare_attributes.txt` / `fare_rules.txt` | Price, and where that price applies. |
+- **`places`** stores a destination, its `external_id`, name and description, municipality and island, coordinates and `coord_status`, source, access notes, estimated entrance fee, and prominence fields. `stop_id` is optional and identifies a boarding point, not the destination itself. `prominence_rank`, `prominence_tier`, `source_count`, `prominence_basis`, and `prominence_as_of` describe published coverage, not visit counts.
+- **`categories`** and **`place_categories`** classify destinations through a many-to-many join. **`place_vihicles`** records the transport modes associated with a destination.
+- **`place_access_legs`** joins a place to ordered `fare_legs`. `option` groups a possible route, and `seq` orders its steps. Different option values are alternatives, not successive parts of one route.
+- **`place_fees`** stores entrance, environmental, docking, and other charges, including whether a fee is required. Fee and fare amounts may be ranges or absent.
+- **`images`** stores ordered image metadata (`local_path`, `license`, `attribution`, `source_page`, `bytes`, and `caption`) against a place or stop. It also supports uploaded images through Active Storage. Check [`data/ATTRIBUTION.md`](../data/ATTRIBUTION.md) before publishing bundled images.
 
-`shapes.txt` has no table yet — the file exists in the feed but nothing imports
-it. Add a `shape_points` table when route geometry is actually collected.
+### Transport schedule
 
-### `vihicles`
+The transit tables follow parts of GTFS Schedule, but the backend is not a one-table-per-file copy of every feed file. GTFS IDs are kept in unique `gtfs_id` columns on agencies, stops, routes, services, and trips, and on fares where provided by the feed.
 
-A mode of transport (tricycle, habal, mini jeep, bus, ferry). `route_type` holds
-the GTFS code the mode's routes travel under: `3` for road vehicles, `4` for
-ferry. GTFS has no code for tricycle or habal-habal, so both sit at `3` and the
-`vihicle` association is what tells them apart. The feed carries the same
-information in the non-standard `routes.mbtt_mode` column.
+- **`agencies`**, **`routes`**, and **`vihicles`** describe operators, named services, and mode. Routes require an agency and a mode. A route may reference a `fare_leg` whose timetable it represents. `route_type` uses road `3` or ferry `4`; the mode association distinguishes road services such as tricycles and habal-habal.
+- **`stops`** holds boarding places and stations, coordinates, fare zone, island, and terminal detail. Stations may have child stops through `parent_stop_id`. Location and wheelchair boarding values are integer-backed enums.
+- **`services`** holds a weekly calendar and validity dates. **`service_exceptions`** adds or removes a service on a particular date.
+- **`trips`** belongs to one route and service. **`stop_times`** gives its ordered stops and optional arrival/departure times. **`frequencies`** represents an operating window and headway for frequency-based service. Trips derive their mode through their route; there is no `trips.vihicle_id` column.
+- **`fares`** and **`fare_rules`** represent the simpler GTFS fare model: a price and where it applies. These are not the complete source of project fare estimates.
 
-Seeded from `db/seeds.rb`, matched on `slug`.
+`data/gtfs/shapes.txt` has no corresponding Rails table. The feed includes project-specific columns as well as standard GTFS fields. The import coverage and source-file details live in [`data/gtfs/README.md`](../data/gtfs/README.md).
 
-### `places` and `categories`
+### Research fares and service notes
 
-A `place` is a destination a visitor picks (a beach, a church, a market) — not a
-boarding point. `places.stop_id` points at the `stop` you board for to get there,
-which is the link between "where I want to go" and "where I need to be".
+- **`fare_legs`** is the project fare and schedule source of truth. It identifies optional origin and destination stops and mode, price range, charging `basis`, `covers_pax`, `fare_kind`, duration, confidence, source and validity date. Its schedule fields distinguish exact `departures`, an operating `window`, `on_demand`, and `unknown`, with separate schedule provenance.
+- **`last_trips`** records a last service for one fare leg at one boarding stop. It stores a departure time, whether the return is overnight, confidence, source, and notes. A service window is not itself evidence of a last departure.
+- **`advisories`** stores scoped operational information by `external_id`, scope, kind, severity, headline, detail, optional season, confidence, source, and date. Seasonal boundaries are month-day strings. The client can evaluate them offline.
+- **`islands`** stores island names and descriptions. It currently has no declared Active Record associations.
 
-Categories are many-to-many through `place_categories`: a place can be both
-`Sea` and `Nature`.
+A fare or fee `basis` differentiates per-person prices from a cost shared per boat or vehicle. Shared amounts are split across whole units according to `covers_pax`, then divided by party size. `fare_kind` distinguishes fixed tickets, ranges, negotiated prices, and hires. Confidence values are `published`, `reported`, `estimate`, `stale`, and `unknown`; they describe provenance, not statistical probabilities.
 
-### `users` and `histories`
+## Domain terms
 
-`commuter_type` is an ActiveRecord enum with integer backing: `0 = local`,
-`1 = traveller`. A `history` records that a user rode a given trip;
-`History#vihicle` reaches the mode through `trip → route → vihicle`.
+- **Habal-habal** is a motorcycle ride hired locally, usually negotiated rather than run on a fixed timetable.
+- **Tricycle** is a local motorized three-wheel road vehicle. GTFS has no separate route type for it, so it uses road route type `3` and the project mode association distinguishes it.
+- **Pumpboat** is a local powered boat used for island crossings. It may have an operating window or reported departures; do not treat a window as a published timetable.
+- **RoRo** means roll-on/roll-off ferry service that carries vehicles as well as passengers. The project represents it as a ferry mode and route type `4`.
 
-## Notable modelling decisions
+## Model and schema details
 
-- **Times live in `stop_times`, not on `trips`.** The old `trips.departure` /
-  `trips.arrival` columns were removed — they duplicated the first and last
-  `stop_time`. `Trip#departure`, `Trip#arrival`, and `Trip#duration_minutes`
-  still read as before, now computed from the ordered `stop_times`, and return
-  `nil` while a trip is only partly surveyed.
-- **`trips.vihicle_id` was removed.** The mode belongs to the route, so
-  `Trip#vihicle` is `has_one :through` and `Vihicle#trips` is
-  `has_many through: :routes`. This stops a trip from disagreeing with its route
-  about which vehicle runs it.
-- **`History belongs_to :trip`.** The foreign key is `histories.trip_id`, so the
-  previous `has_one :trip` on `History` (paired with `belongs_to :history` on
-  `Trip`, for a column that never existed) pointed the association the wrong way
-  and would have raised on use.
-- **Frequency over timetable.** Tricycles, habal-habal, and most jeeps leave when
-  full. They are modelled as one representative trip per route plus
-  `frequencies` rows with `exact_times: false`, which is how GTFS expresses
-  headway-based service. Fixed-schedule modes (ferry, bus, van) get one trip per
-  real departure and no `frequencies` row.
-- **`stop_times.timepoint` defaults to `false`.** Survey-derived times are
-  estimates; flipping it to `true` is a deliberate claim that the time is exact.
-- **`histories.user_id` has no database foreign key.** `trip_id` does. The
-  asymmetry is inherited from the original migration and left as-is.
-- **Spelling.** The model, table, controller, and foreign keys all use `vihicle`
-  rather than `vehicle`. Consistent throughout, so nothing is broken, but
-  renaming grows more costly as the API surface expands.
+- Most imported records are keyed to external/GTFS identifiers, while Rails primary keys connect associations. Rails timestamps vary by table; they are not universal schema columns.
+- `Trip#departure`, `Trip#arrival`, and `Trip#duration_minutes` derive from its first and last ordered `stop_times`. They can be `nil` until those times are present.
+- `FareLeg` computes party-size fare ranges, identifies cross-island legs from stop islands, and can resolve a last departure from a collected `last_trips` row or a sufficiently trustworthy schedule. It does not query PostGIS.
+- `User#commuter_type` has integer-backed `local`, `traveller`, and `admin` values. `History` belongs to both a user and a trip, and gets its mode through `trip -> route -> vihicle`.
+- The spelling `vihicle` is the existing model, table, and foreign-key spelling. Keep it consistent in schema and Rails associations unless a separately scoped migration renames it.
 
-## Regenerating
-
-This diagram is maintained by hand against `schema.rb`. For an auto-generated
-image instead, the [`rails-erd`](https://github.com/voormedia/rails-erd) gem
-produces PDF/PNG from the live models:
-
-```ruby
-# Gemfile
-group :development do
-  gem "rails-erd"
-end
-```
-
-```sh
-brew install graphviz   # required by rails-erd
-bundle install
-bundle exec erd         # writes erd.pdf
-```
+For the source CSV and GTFS field-level collection rules, see [`data/README.md`](../data/README.md) and [`data/gtfs/README.md`](../data/gtfs/README.md). For collection and verification practice, see [`SURVEY_METHODOLOGY.md`](SURVEY_METHODOLOGY.md).

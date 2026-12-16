@@ -73,6 +73,21 @@ class BundlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "B_CROSSING", "B_ONWARD" ], estimate["legs"].map { |leg| leg["id"] }
   end
 
+  test "the public snapshot is cacheable and supports ordinary conditional refetches" do
+    get api_v1_bundles_url, headers: { "Origin" => "https://mobile.example" }
+
+    assert_response :success
+    assert_match(/public/, response.headers["Cache-Control"])
+    assert response.headers["ETag"].present?
+    assert_equal "*", response.headers["Access-Control-Allow-Origin"]
+    assert_nil response.headers["Access-Control-Allow-Credentials"]
+
+    etag = response.headers["ETag"]
+    get api_v1_bundles_url, headers: { "If-None-Match" => etag }
+
+    assert_response :not_modified
+  end
+
   # Places and stops share one images table. A stop's photos ride on the stop
   # directory only - the frontend looks every stop up there - and each one
   # carries its credit, which the licence requires, and what it shows.

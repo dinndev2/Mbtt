@@ -19,7 +19,7 @@ class Api::V1::BundlesController < ApplicationsController
   MAX_PAX = 20
 
   def index
-    render json: {
+    snapshot = {
       categories: CategorySerializer.many(categories),
       places: PlaceSerializer.many(
         places,
@@ -44,6 +44,10 @@ class Api::V1::BundlesController < ApplicationsController
         data_quality: "researched"
       }
     }
+
+    expires_in 5.minutes, public: true
+    fresh_when etag: snapshot, public: true
+    render json: snapshot unless performed?
   end
 
   private

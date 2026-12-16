@@ -7,11 +7,27 @@
 
 Rails.application.config.middleware.insert_before 0, Rack::Cors do
   allow do
-    origins "http://localhost:5173"
+    origins "*"
 
-    resource "*",
+    resource "/api/v1/bundles",
       headers: :any,
-      methods: [:get, :post, :put, :patch, :delete, :options, :head],
+      methods: [:get],
+      credentials: false,
+      expose: ["ETag", "Cache-Control"]
+  end
+
+  allow do
+    origins ENV.fetch("FRONTEND_ORIGIN", "http://localhost:5173")
+
+    resource "/api/v1/sessions*",
+      headers: :any,
+      methods: [:get, :post, :delete, :options],
       credentials: true
+
+    resource "/api/v1/places*",
+      headers: :any,
+      methods: [:get, :post, :put, :patch, :delete, :options],
+      credentials: true,
+      expose: ["ETag", "Cache-Control"]
   end
 end

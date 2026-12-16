@@ -113,12 +113,21 @@ export default function Places() {
 
   async function fetchPlaces () {
     try {
-      const response = await fetch(API, {
-        method: 'GET',
-        credentials: "include"
-      })
-      const data = await response.json()
-      setPlaces(data.places ?? [])
+      const allPlaces: PlaceItem[] = []
+      let page = 1
+      let totalPages = 1
+      do {
+        const response = await fetch(`${API}?page=${page}&per_page=100`, {
+          method: 'GET',
+          credentials: "include"
+        })
+        if (!response.ok) throw new Error(`Places request failed: ${response.status}`)
+        const data = await response.json()
+        allPlaces.push(...(data.places ?? []))
+        totalPages = data.meta?.total_pages ?? 1
+        page += 1
+      } while (page <= totalPages)
+      setPlaces(allPlaces)
     } catch (e) {
         console.log(e)
     } finally {

@@ -42,4 +42,13 @@ class AdvisoryTest < ActiveSupport::TestCase
   test "warn is the severity that gets read first" do
     assert_equal %w[info plan warn].sort, Advisory::SEVERITIES.sort
   end
+
+  test "island filtering treats adversarial input as a value, not SQL" do
+    advisory = Advisory.create!(external_id: "A_OTHER_ISLAND", scope: "island", scope_ref: "Ticao",
+                                kind: "safety", severity: "warn", headline: "Ticao note", confidence: "reported")
+
+    results = Advisory.relevant_to_island("' OR 1=1 --")
+
+    assert_not_includes results, advisory
+  end
 end

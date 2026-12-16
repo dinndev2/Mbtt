@@ -7,16 +7,19 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
-      resources :bundles, only: [:show, :index]
+      resources :bundles, only: [:index]
       resources :sessions, only: [:create] do
         collection do
           get :show
           delete :destroy
         end
       end
-      resources :places
+      resources :places, only: [:index, :create, :update, :destroy]
     end
   end
+
+  mount Rswag::Ui::Engine => "/api-docs"
+  mount Rswag::Api::Engine => "/api-docs"
 
   
   

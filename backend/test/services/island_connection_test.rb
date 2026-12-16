@@ -220,6 +220,14 @@ class IslandConnectionTest < ActiveSupport::TestCase
     assert_empty route.steps
   end
 
+  test "adversarial municipality values cannot broaden the bound connection query" do
+    malicious = stop("T_EVIL", "Evil Pier", "Alpha' OR 1=1 --", "Z_HOME' OR 1=1 --")
+    unrelated = stop("T_SAFE", "Safe Pier", "Gamma", "Z_OUTER")
+    leg("T_UNRELATED", @hub_pier, @outer_pier)
+
+    assert_nil IslandConnection.new.send(:zone_link, malicious, unrelated)
+  end
+
   private
 
   def stop(gtfs_id, name, island, zone)
