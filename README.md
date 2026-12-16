@@ -79,7 +79,7 @@ explains each file and why fares are not stored in GTFS alone.
 
 ## Running it locally
 
-You need Ruby 3.2.2 and Node.js.
+You need Ruby 3.2.11 and Node.js.
 
 ```sh
 # API on http://localhost:3100
