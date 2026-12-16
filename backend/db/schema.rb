@@ -10,7 +10,8 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_10_25_075729) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_01_000000) do
+  enable_extension "postgis"
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -277,8 +278,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_10_25_075729) do
     t.string "prominence_basis"
     t.date "prominence_as_of"
     t.boolean "original", default: false
+    t.st_point "location", geographic: true, srid: 4326
     t.index ["external_id"], name: "index_places_on_external_id", unique: true
     t.index ["island"], name: "index_places_on_island"
+    t.index ["location"], name: "index_places_on_location", using: :gist
     t.index ["municipality"], name: "index_places_on_municipality"
     t.index ["prominence_rank"], name: "index_places_on_prominence_rank"
     t.index ["stop_id"], name: "index_places_on_stop_id"
@@ -376,8 +379,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_10_25_075729) do
     t.string "detail_confidence"
     t.date "detail_as_of"
     t.string "detail_source"
+    t.st_point "location", geographic: true, srid: 4326
     t.index ["gtfs_id"], name: "index_stops_on_gtfs_id", unique: true
     t.index ["island"], name: "index_stops_on_island"
+    t.index ["location"], name: "index_stops_on_location", using: :gist
     t.index ["parent_stop_id"], name: "index_stops_on_parent_stop_id"
     t.index ["role"], name: "index_stops_on_role"
     t.index ["zone_id"], name: "index_stops_on_zone_id"

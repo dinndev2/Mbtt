@@ -14,6 +14,7 @@ class Place < ApplicationRecord
   has_many :fare_legs, through: :place_access_legs
   has_many :place_fees, dependent: :destroy
   has_many :images, as: :imageable, dependent: :destroy
+  before_validation :sync_location_from_coordinates
   # The admin form sends new photos and removals here. A blank upload row is
   # dropped rather than failing the whole save on a missing file.
   accepts_nested_attributes_for :images,
@@ -78,5 +79,13 @@ class Place < ApplicationRecord
     return nil if prominence_rank.blank?
 
     self.class.on_island(island).ranked.pluck(:external_id).index(external_id)&.succ
+  end
+
+  private
+
+  def sync_location_from_coordinates
+    self.location = if latitude.present? && longitude.present?
+      RGeo::Geographic.spherical_factory(srid: 4326).point(longitude, latitude)
+    end
   end
 end

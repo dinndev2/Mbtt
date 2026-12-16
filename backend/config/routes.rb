@@ -15,6 +15,8 @@ Rails.application.routes.draw do
         end
       end
       resources :places
+      get "nearby", to: "nearby#index", as: :nearby
+      get "terminals/nearest", to: "terminals#nearest", as: :nearest_terminals
     end
   end
 

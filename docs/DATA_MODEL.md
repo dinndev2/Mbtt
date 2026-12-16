@@ -1,7 +1,7 @@
 # Data Model
 
-ERD and entity definitions, derived from `backend/db/schema.rb` at version
-`2026_08_17_091000` and the association declarations in `backend/app/models/`.
+ERD and entity definitions, derived from `backend/db/schema.rb` and the
+association declarations in `backend/app/models/`.
 
 The transit half of the schema mirrors [GTFS Schedule](https://gtfs.org/documentation/schedule/reference/)
 one table per file, so the hand-collected feed in [`data/gtfs/`](../data/gtfs/)
@@ -50,6 +50,7 @@ erDiagram
         text    description
         decimal latitude       "9,6"
         decimal longitude      "9,6"
+        geography location     "Point, SRID 4326; GiST indexed"
         string  zone_id        "indexed, fare zone"
         integer location_type  "enum: boarding/station"
         bigint  parent_stop_id FK "self-reference"
@@ -155,6 +156,7 @@ erDiagram
         text    description
         decimal latitude  "9,6"
         decimal longitude "9,6"
+        geography location "Point, SRID 4326; GiST indexed"
         string  image_url
         bigint  stop_id   FK "nullable, where to board"
     }
@@ -233,6 +235,24 @@ Categories are many-to-many through `place_categories`: a place can be both
 
 ## Notable modelling decisions
 
+- **Spatial lookup uses geography points.** `places.location` and
+  `stops.location` are PostGIS `geography(Point, 4326)` columns with GiST
+  indexes. The decimal `latitude` and `longitude` values remain the source
+  coordinates; points are constructed in longitude, latitude order, matching
+  the X, Y order expected by PostGIS.
+- **Nearby results use metres and one global nearest-first order.** Place and
+  terminal radius filters use `ST_DWithin` against the geography point, which
+  can use the GiST index. `ST_Distance` supplies `distance_meters` and sorts
+  matching results by distance, rather than sorting each category or page
+  independently. Place category and vehicle-type filters can be combined; an
+  empty match is returned as an empty collection. Invalid coordinates and a
+  radius above the endpoint's configured cap are rejected with a `422` response.
+  The nearest-terminal lookup compares station stops by `ST_Distance` and
+  returns the nearest terminal with its distance in metres.
+- **Terminal open state is schedule-derived, not assumed.** A terminal's
+  reported hours or open state may be inferred only from known schedules on
+  its `FareLeg` records. Missing or unknown schedule data yields `unknown`,
+  never guessed opening hours or an inferred open/closed state.
 - **Times live in `stop_times`, not on `trips`.** The old `trips.departure` /
   `trips.arrival` columns were removed — they duplicated the first and last
   `stop_time`. `Trip#departure`, `Trip#arrival`, and `Trip#duration_minutes`
