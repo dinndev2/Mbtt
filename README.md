@@ -72,10 +72,12 @@ explains each file and why fares are not stored in GTFS alone.
 
 | Part | Stack | Folder |
 | --- | --- | --- |
-| API | Ruby on Rails 8, SQLite | [`backend/`](backend/) |
+| API | Ruby on Rails 8, SQLite locally, PostgreSQL in production | [`backend/`](backend/) |
 | App | React, TypeScript, Vite, Tailwind CSS, Leaflet | [`frontend/`](frontend/) |
 | Data | CSV and GTFS | [`data/`](data/) |
 | Docs | Problem, scope, data model, decisions | [`docs/`](docs/) |
+
+See the [deployment guide](docs/DEPLOYMENT.md) for the Render API and database setup.
 
 ## Running it locally
 
