@@ -493,6 +493,56 @@ Party size can't be precomputed. Buntod sandbar is ₱670 each for one person an
 ₱253 each for six, and the cheaper *option* flips between them: the small boat
 wins solo, the large boat wins from five up.
 
+## Data integrity worklist
+
+Run the modeled checks from `backend/`:
+
+```sh
+bin/rails data:check
+```
+
+The report groups findings by error and warning, names the affected records by
+label and database ID, and gives an action for resolving each finding. The
+checks cover missing place names, coordinates or island values; missing route
+fares, place photos, photos for terminal- and gateway-role stops or GTFS station
+stops, and place access legs; missing fare-leg price amounts; Masbate-island
+coordinates outside 11.7–12.6 N and 123.1–124.2 E; stale fare price and
+schedule, place-fee, stop-detail, place-prominence, route schedule, advisory and
+last-trip evidence; place-to-stop island mismatches; and dangling image,
+history-user and advisory-subject references. A route has fare coverage when it
+has a linked route-specific fare rule, a global route-less fare rule, or a
+route-less fare rule whose zone criteria match a trip's stop zones. The check
+does not infer passenger-class coverage. Stop-photo eligibility includes GTFS
+stations and stops with `terminal` or `gateway` roles; `jump_off` and `landing`
+stops count only when they are GTFS stations. It checks for a linked Image
+record, not whether the file is usable or its credit is valid. Every Place is
+checked because the public bundle serves `Place.all`. A Masbate coordinate
+whose latitude and longitude appear reversed is reported as an error; other
+points outside the box are warnings to verify. The box applies only to
+Masbate-island places, not Ticao, Burias or mainland gateway ports.
+
+Freshness defaults to 730 days, and missing dates count as stale. Set
+`DATA_INTEGRITY_FRESHNESS_DAYS` in the backend environment to use a different
+non-negative day count. It applies to FareLeg price and schedule evidence,
+PlaceFee, Stop details, Place prominence, Route schedules, Advisory and LastTrip
+records. Imported GTFS Fare rows have no source-date field and are not included.
+
+The command also lists the checks below as deferred, not as passing or failed
+checks. They are not inferred from data the schema cannot support:
+
+| Deferred check | Why it is not implemented |
+| --- | --- |
+| `coastline_in_water` | Place coordinates are points, and there is no coastline or water-polygon data to validate them against. |
+| `landmark_designation` | There is no imported route-shape geometry or explicit route-landmark designation; straight-line points cannot establish landmark absence or road distance. |
+| `route_landmark_mapping` | Routes do not identify landmark Places and there is no route-shape geometry from which to infer missing route-to-landmark links. |
+| `stop_hours_completeness` | Stop has no facility opening-hours field. FareLeg schedules and GTFS `stop_times` describe route service or departures, not when a terminal facility is open, so they cannot establish terminal hours. |
+| `distance_vehicle_plausibility` | Route and FareLeg have no reliable distance or vehicle-capacity data. |
+| `distance_duration_plausibility` | Reliable route distances are not paired with surveyed end-to-end durations. |
+| `distance_normalized_fare_outliers` | There is no reliable route-shape distance for normalizing fares by distance. |
+| `passenger_class_fare_coverage` | Fare and FareLeg have no passenger-class field, so regular and discounted coverage or price ratios cannot be distinguished. |
+| `publication_state_references` | Place has no publication flag, and the public bundle exposes `Place.all`, so there is no separate published set to compare. |
+| `undated_gtfs_fare_freshness` | GTFS Fare rows have no source observation date for an age comparison. |
+
 ## What to verify first
 
 Ranked by how much a wrong number would mislead someone. Reordered on
@@ -622,6 +672,12 @@ stops.
 | `serves` / `operators` / `facilities` | Semicolon-separated, same convention as `departures_out`, so the file stays editable in a spreadsheet. |
 | `ticketing`, `arrive_before_min` | Booth on site, pay onboard, or arrange with the boatman; and how early to turn up. Thin — mostly operator policy rather than port policy. |
 | `confidence`, `valid_as_of`, `source_url` | Same meaning as everywhere else. Served as `detail` on the API, null where nothing was found. |
+
+There is no field for when a terminal or its facilities open. Fare-leg schedules
+and GTFS `stop_times` describe route service and departures, not facility hours;
+they cannot establish that a terminal is open. The integrity checker therefore
+lists facility-hours completeness as deferred rather than treating route
+schedules as evidence.
 
 ### The two facts here that change whether a trip is possible
 

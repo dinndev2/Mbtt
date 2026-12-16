@@ -15,11 +15,9 @@ Rails.application.routes.draw do
         end
       end
       resources :places
+      resources :data_integrity_checks, only: [:index]
     end
   end
-
-  
-  
   # Defines the root path route ("/")
   # root "posts#index"
 end
