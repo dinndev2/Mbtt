@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: mbtt-api
+    runtime: ruby
+    plan: starter
+    region: singapore
+    rootDir: backend
+    buildCommand: bundle install
+    preDeployCommand: bin/rails db:migrate
+    startCommand: bin/rails server -b 0.0.0.0 -p $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: RAILS_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mbtt-db
+          property: connectionString
+      - key: RAILS_MASTER_KEY
+        sync: false
+
+databases:
+  - name: mbtt-db
+    databaseName: mbtt_production
+    user: mbtt
+    plan: basic-256mb
+    region: singapore

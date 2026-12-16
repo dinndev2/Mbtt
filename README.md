@@ -72,7 +72,7 @@ explains each file and why fares are not stored in GTFS alone.
 
 | Part | Stack | Folder |
 | --- | --- | --- |
-| API | Ruby on Rails 8, SQLite | [`backend/`](backend/) |
+| API | Ruby on Rails 8, SQLite for local development and tests, PostgreSQL in production | [`backend/`](backend/) |
 | App | React, TypeScript, Vite, Tailwind CSS, Leaflet | [`frontend/`](frontend/) |
 | Data | CSV and GTFS | [`data/`](data/) |
 | Docs | Problem, scope, data model, decisions | [`docs/`](docs/) |
@@ -97,6 +97,14 @@ npm run dev
 The app reads the API address from `VITE_API_URL` in
 `frontend/.env.development`, and the API only accepts requests from
 `http://localhost:5173` (see `backend/config/initializers/cors.rb`).
+
+## Deployment
+
+See the [Render deployment runbook](docs/DEPLOYMENT.md) for setup, deploys,
+health verification and rollback. After deployment, add the verified public URL
+here:
+
+**Live Render URL:** _Add the public URL after deployment._
 
 ## License
 
