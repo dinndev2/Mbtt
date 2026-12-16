@@ -1,12 +1,20 @@
 one:
+  external_id: P_BUNTOD_REEF
   name: Buntod Reef Marine Sanctuary
   description: Sandbar and reef off Masbate City.
   latitude: 12.353000
   longitude: 123.639000
+  municipality: Masbate City
+  island: Masbate
+  coord_status: verified
   stop: one
 
 two:
+  external_id: P_MOBO_CHURCH
   name: Mobo Poblacion Church
   latitude: 12.322500
   longitude: 123.615500
+  municipality: Mobo
+  island: Masbate
+  coord_status: verified
   stop: two

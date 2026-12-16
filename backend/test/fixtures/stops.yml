@@ -5,7 +5,9 @@ one:
   latitude: 12.370500
   longitude: 123.622800
   zone_id: Z_CITY
-  location_type: 0
+  location_type: 1
+  island: Masbate
+  role: terminal
 
 two:
   gtfs_id: S_MOBO_POBLACION
@@ -14,3 +16,4 @@ two:
   longitude: 123.616000
   zone_id: Z_MOBO
   location_type: 0
+  island: Masbate

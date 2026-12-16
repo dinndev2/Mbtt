@@ -26,6 +26,7 @@ class Place < ApplicationRecord
     next_seq = images.map(&:seq).compact.max.to_i
     images.each { |image| image.seq ||= (next_seq += 1) }
   end
+  before_validation :sync_location
 
   scope :surveyed,     -> { where(coord_status: "verified") }
   scope :needs_survey, -> { where(coord_status: %w[needs_survey town_centroid]) }
@@ -44,7 +45,15 @@ class Place < ApplicationRecord
   scope :best_known,  ->(limit = 1) { ranked.where.not(prominence_tier: UNVERIFIED_TIER).limit(limit) }
 
   validates :name, presence: true
+  validates :latitude, inclusion: { in: -90..90 }, allow_nil: true
+  validates :longitude, inclusion: { in: -180..180 }, allow_nil: true
   validates :prominence_tier, inclusion: { in: TIERS }, allow_nil: true
+
+  def sync_location
+    self.location = if latitude.present? && longitude.present?
+      RGeo::Geographic.spherical_factory(srid: 4326).point(longitude.to_f, latitude.to_f)
+    end
+  end
 
   # The distinct ways in, in preference order -- "A" is the one to show first.
   def access_options

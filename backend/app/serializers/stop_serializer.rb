@@ -33,6 +33,13 @@ class StopSerializer < ApplicationSerializer
       # for every jump-off and most poblacion terminals.
       detail: detail
     }.tap do |json|
+      if context[:proximity]
+        json[:distance_meters] = record.distance_meters&.to_f
+        json[:operating_hours] = if record.opens_at && record.closes_at
+          { opens_at: record.opens_at.strftime("%H:%M"), closes_at: record.closes_at.strftime("%H:%M") }
+        end
+        json[:is_open] = record.open_now?
+      end
       # Only on the bundle's stop directory, which the frontend looks every
       # stop up in. A stop nested under a place or a transfer is the same stop,
       # and repeating its photos there would mean a query per stop and the
