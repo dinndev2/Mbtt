@@ -97,7 +97,7 @@ class FareEstimate
     @legs ||= join_where_traveller_is(
       @place.place_access_legs
             .select { |access| access.option == @option }
-            .sort_by(&:seq)
+            .sort_by { |access| [ access.seq, access.fare_leg.external_id.to_s, access.id ] }
             .map(&:fare_leg)
     )
   end
@@ -130,7 +130,13 @@ class FareEstimate
   end
 
   def fees
-    @fees ||= @place.place_fees.select { |fee| @include_optional || fee.required? }
+    @fees ||= @place.place_fees
+                    .select { |fee| @include_optional || fee.required? }
+                    .sort_by do |fee|
+                      [ fee.label.to_s, fee.amount_min_php.to_s, fee.amount_max_php.to_s,
+                        fee.basis.to_s, fee.required? ? 0 : 1, fee.confidence.to_s,
+                        fee.external_id.to_s, fee.id ]
+                    end
   end
 
   # Worst confidence anywhere in the chain -- one 2018 blog figure makes the

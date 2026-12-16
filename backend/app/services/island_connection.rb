@@ -191,8 +191,8 @@ class IslandConnection
   end
 
   def exact_link(from_stop, to_stop)
-    FareLeg.find_by(from_stop: from_stop, to_stop: to_stop) ||
-      FareLeg.find_by(from_stop: to_stop, to_stop: from_stop)
+    FareLeg.where(from_stop: from_stop, to_stop: to_stop).order(:external_id, :id).first ||
+      FareLeg.where(from_stop: to_stop, to_stop: from_stop).order(:external_id, :id).first
   end
 
   # Falling back to the municipality is deliberate, not sloppy. The feed names
@@ -211,7 +211,10 @@ class IslandConnection
       .where("(origins.zone_id = :a AND destinations.zone_id = :b) OR " \
              "(origins.zone_id = :b AND destinations.zone_id = :a)", a: zones.first, b: zones.last)
 
-    candidates.min_by { |leg| [ leg.priced? ? 0 : 1, FareLeg::CONFIDENCES.index(leg.confidence) || 99 ] }
+    candidates.min_by do |leg|
+      [ leg.priced? ? 0 : 1, FareLeg::CONFIDENCES.index(leg.confidence) || 99,
+        leg.external_id.to_s, leg.id ]
+    end
   end
 
   def default_legs
@@ -225,6 +228,7 @@ class IslandConnection
   def island_name(key)
     @island_names ||= @legs.flat_map { |leg| [ leg.from_stop, leg.to_stop ] }
                            .compact.map(&:island).compact.uniq
+                            .sort_by { |name| [ name.downcase, name ] }
                            .index_by { |name| name.downcase }
     @island_names[key] || key.capitalize
   end
@@ -234,7 +238,11 @@ class IslandConnection
     @edges ||= @legs.flat_map { |leg|
       [ Hop.new(leg: leg, direction: :out), Hop.new(leg: leg, direction: :back) ]
     }.select { |hop| hop.from_island.present? && hop.to_island.present? }
-     .group_by { |hop| hop.from_island.downcase }
+      .sort_by do |hop|
+        [ hop.from_island.downcase, hop.to_island.downcase, hop.leg.external_id.to_s,
+          hop.direction.to_s, hop.leg.id ]
+      end
+      .group_by { |hop| hop.from_island.downcase }
   end
 
   # Breadth-first, so the first path found is the one with the fewest
@@ -276,7 +284,9 @@ class IslandConnection
       leg.priced? ? 0 : 1,
       FareLeg::CONFIDENCES.index(leg.confidence) || 99,
       FareLeg::CONFIDENCES.index(leg.schedule_confidence) || 99,
-      leg.duration_min || Float::INFINITY
+      leg.duration_min || Float::INFINITY,
+      leg.external_id.to_s,
+      leg.id
     ]
   end
 end

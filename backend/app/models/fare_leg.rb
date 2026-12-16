@@ -78,7 +78,9 @@ class FareLeg < ApplicationRecord
   # because one invented headway makes the whole hop a guess -- the same rule
   # FareEstimate applies to price. Nothing in the feed is `published`.
   def scheduling_route
-    routes.max_by { |route| CONFIDENCES.index(route.schedule_confidence) || 99 }
+    routes.max_by do |route|
+      [ CONFIDENCES.index(route.schedule_confidence) || 99, route.gtfs_id.to_s, route.id ]
+    end
   end
 
   # The leg's own figure wins. The GTFS route keeps its copy for feed export,

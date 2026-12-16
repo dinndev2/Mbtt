@@ -85,6 +85,29 @@ class FareEstimateOriginTest < ActiveSupport::TestCase
     assert_equal "Ticao", estimate(ridge, from_island: "Masbate").origin_island
   end
 
+  test "same-sequence access legs and same-label fees have deterministic tie-breakers" do
+    first_leg = leg("F_TIED_A", @island_pier, @island_town, 100, @boat)
+    second_leg = leg("F_TIED_B", @island_pier, @island_town, 100, @boat)
+    falls = Place.create!(external_id: "F_TIED", name: "Tied Falls", island: "Ticao")
+    same_sequence_accesses = [
+      PlaceAccessLeg.new(place: falls, fare_leg: second_leg, option: "A", seq: 1),
+      PlaceAccessLeg.new(place: falls, fare_leg: first_leg, option: "A", seq: 1)
+    ]
+    PlaceFee.create!(place: falls, external_id: "F_FEE_B", label: "Dock fee", amount_min_php: 20,
+                     amount_max_php: 20, basis: "per_person")
+    PlaceFee.create!(place: falls, external_id: "F_FEE_A", label: "Dock fee", amount_min_php: 20,
+                     amount_max_php: 20, basis: "per_person")
+
+    result = falls.stub(:access_options, [ "A" ]) do
+      falls.stub(:place_access_legs, same_sequence_accesses) do
+        estimate(falls, from_island: nil)
+      end
+    end
+
+    assert_equal %w[F_TIED_A F_TIED_B], result.legs.map(&:external_id)
+    assert_equal %w[F_FEE_A F_FEE_B], result.fees.map(&:external_id)
+  end
+
   private
 
   def stop(gtfs_id, name, island, zone)

@@ -65,6 +65,24 @@ class IslandConnectionTest < ActiveSupport::TestCase
     assert_equal "T_UNPRICED", third.leg.external_id, "a leg nobody has priced ranks last"
   end
 
+  test "tied alternatives and equally short graph paths have stable order" do
+    destination = stop("T_FINAL_PIER", "Final Pier", "Delta", "Z_FINAL")
+    beta_a = leg("T_ALPHA_BETA_A", @home_pier, @hub_pier)
+    beta_b = leg("T_ALPHA_BETA_B", @home_pier, @hub_pier)
+    alpha_gamma = leg("T_ALPHA_GAMMA", @home_pier, @outer_pier)
+    beta_delta = leg("T_BETA_DELTA", @far_pier, destination)
+    gamma_delta = leg("T_GAMMA_DELTA", @outer_pier, destination)
+    graph = IslandConnection.new([ gamma_delta, beta_b, beta_delta, alpha_gamma, beta_a ])
+
+    route = graph.between("Alpha", "Delta")
+
+    assert_equal %w[Alpha Beta], route.steps.map(&:from_island),
+      "equal-length paths are traversed in a stable destination-island order"
+    assert_equal %w[T_ALPHA_BETA_A T_ALPHA_BETA_B],
+      route.steps.first.alternatives.map { |hop| hop.leg.external_id },
+      "otherwise equivalent crossings use their stable external-id tie-breaker"
+  end
+
   test "an island reachable only through another is found in two hops" do
     leg("T_A_TO_B", @home_pier, @hub_pier)
     leg("T_B_TO_C", @far_pier,  @outer_pier)

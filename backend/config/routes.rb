@@ -7,6 +7,8 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
+      get "snapshot", to: "snapshots#show", as: :snapshot
+      get "snapshot/version", to: "snapshots#version", as: :snapshot_version
       resources :bundles, only: [:show, :index]
       resources :sessions, only: [:create] do
         collection do
