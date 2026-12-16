@@ -72,20 +72,20 @@ explains each file and why fares are not stored in GTFS alone.
 
 | Part | Stack | Folder |
 | --- | --- | --- |
-| API | Ruby on Rails 8, SQLite | [`backend/`](backend/) |
+| API | Ruby on Rails 8, PostgreSQL with PostGIS | [`backend/`](backend/) |
 | App | React, TypeScript, Vite, Tailwind CSS, Leaflet | [`frontend/`](frontend/) |
 | Data | CSV and GTFS | [`data/`](data/) |
 | Docs | Problem, scope, data model, decisions | [`docs/`](docs/) |
 
 ## Running it locally
 
-You need Ruby 3.2.2 and Node.js.
+You need Ruby 3.2.2, Node.js, and a running PostgreSQL server with PostGIS installed.
 
 ```sh
 # API on http://localhost:3100
 cd backend
 bundle install
-bin/rails db:setup        # creates the database and loads the data
+bin/rails db:setup        # prepares the PostgreSQL database and loads the data
 bin/rails server -p 3100
 
 # App on http://localhost:5173 (in a second terminal)

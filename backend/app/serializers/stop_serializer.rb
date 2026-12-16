@@ -38,6 +38,11 @@ class StopSerializer < ApplicationSerializer
       # and repeating its photos there would mean a query per stop and the
       # same URLs over and over in the payload.
       json[:images] = ImageSerializer.many(record.images) if context[:with_images]
+      if context[:proximity]
+        json[:distance_meters] = record.distance_meters.to_f if record.has_attribute?(:distance_meters)
+        json[:operating_hours] = record.operating_hours
+        json[:open_now] = record.open_at?
+      end
     end
   end
 

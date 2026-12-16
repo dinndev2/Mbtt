@@ -33,7 +33,9 @@ class PlaceSerializer < ApplicationSerializer
       stop: StopSerializer.one(record.stop),
       images: ImageSerializer.many(record.images),
       fare_estimates: FareEstimateSerializer.many(estimates, **context)
-    }
+    }.tap do |json|
+      json[:distance_meters] = record.distance_meters.to_f if record.has_attribute?(:distance_meters)
+    end
   end
 
   private

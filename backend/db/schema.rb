@@ -10,7 +10,9 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_10_25_075729) do
+ActiveRecord::Schema[8.0].define(version: 2026_10_26_000000) do
+  enable_extension "postgis"
+
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -282,6 +284,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_10_25_075729) do
     t.index ["municipality"], name: "index_places_on_municipality"
     t.index ["prominence_rank"], name: "index_places_on_prominence_rank"
     t.index ["stop_id"], name: "index_places_on_stop_id"
+    t.index "ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography", name: "index_places_on_geography", using: :gist
   end
 
   create_table "routes", force: :cascade do |t|
@@ -381,6 +384,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_10_25_075729) do
     t.index ["parent_stop_id"], name: "index_stops_on_parent_stop_id"
     t.index ["role"], name: "index_stops_on_role"
     t.index ["zone_id"], name: "index_stops_on_zone_id"
+    t.index "ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography", name: "index_stops_on_geography", using: :gist
   end
 
   create_table "trips", force: :cascade do |t|
