@@ -1,6 +1,6 @@
 json.data do
   json.array! @places do |place|
-    json.partial! 'api/v1/bundles/place', place: place
+    json.partial! "api/v1/bundles/place", place: place
   end
 end
 

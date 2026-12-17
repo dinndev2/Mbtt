@@ -1,7 +1,7 @@
-import { useState, useRef, useContext, useEffect } from 'react'
+import { useState, useRef, useContext } from 'react'
 import { AuthContext } from '../api/AuthContext'
 import { Button, Card, Display, Divider, Input, Label, LoaderDots, Muted } from '../ui'
-import { replace, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 
 const ACCESS_EMAIL = 'dinndev@gmail.com'
 const ACCESS_SUBJECT = 'MBTT admin access request'

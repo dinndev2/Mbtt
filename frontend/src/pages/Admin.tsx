@@ -1,11 +1,10 @@
-import { useRef, useState, useContext } from 'react'
+import { useContext } from 'react'
 import { AuthContext } from '../api/AuthContext';
 import { Button } from '../ui/Button';
 import { Label, Muted } from '../ui';
 import Places from '../Admin/Places/Places';
 
 export default function Admin() {
-  const userData = useRef<HTMLFormElement>(null)
   const auth = useContext(AuthContext)
   const user = auth?.user
 

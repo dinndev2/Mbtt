@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Prepares a fresh checkout: gems, npm packages, databases. Safe to run again.
+# Start the app afterwards with backend/bin/dev and `npm run dev` in frontend/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+(
+  cd backend
+  bundle check >/dev/null 2>&1 || bundle install
+  bin/rails db:prepare
+)
+
+(
+  cd frontend
+  npm ci
+)

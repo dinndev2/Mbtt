@@ -1,8 +1,7 @@
-import { type ImageItem, type PlaceItem } from "../../App"
+import { type PlaceItem } from "../../App"
 import { type ReactNode } from "react"
 import { Divider, Input, Label } from "../../ui"
 import { Trash2 } from "lucide-react"
-import { useState, useEffect } from "react"
 
 const ISLANDS = ["Masbate", "Ticao", "Burias"]
 const COORD_STATUSES = [
@@ -51,7 +50,7 @@ export default function PlaceFields({ place, handleSelectedMultipleFiles, handle
         <ul className="flex w-full lg:overflow-x-scroll snap-x snap-mandatory scrollbar-none rounded md:rounded-2xl">
           {place.images.map(({url, id}) => {
             return <div key={id} className="w-96 max-h-68 relative">
-              <span onClick={(e) => handleDeleteMultipleFiles && handleDeleteMultipleFiles(id)} className="absolute cursor-pointer hover:opacity-90 top-2 left-3 rounded-full p-2 font-display text-venice bg-white border border-venice"><Trash2 className="h-3 w-3"/></span>
+              <span onClick={() => handleDeleteMultipleFiles && handleDeleteMultipleFiles(id)} className="absolute cursor-pointer hover:opacity-90 top-2 left-3 rounded-full p-2 font-display text-venice bg-white border border-venice"><Trash2 className="h-3 w-3"/></span>
               <img className="object-cover md:p-1 max-h-68 snap-center md:rounded-2xl w-full shrink-0" key={url} src={url} alt={place.name} />
               </div>
           })}
