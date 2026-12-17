@@ -81,6 +81,9 @@ explains each file and why fares are not stored in GTFS alone.
 
 You need Ruby 3.2.11 and Node.js.
 
+Run `bin/setup` from the repository root to install everything and load the data,
+or do it by hand:
+
 ```sh
 # API on http://localhost:3100
 cd backend

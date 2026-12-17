@@ -1,4 +1,4 @@
-import { useContext, useRef, useState, useEffect } from "react"
+import { useContext, useRef, useState } from "react"
 import { ModalControlContext } from "../../components/Modal"
 import { Button } from "../../ui"
 import PlaceFields from "./PlaceFields"

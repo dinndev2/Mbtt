@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          working-directory: backend
+          bundler-cache: true
+
+      - name: Lint
+        run: bundle exec rubocop -f github
+
+      # The two end-of-life checks are off until the Ruby and Rails upgrade lands;
+      # every other Brakeman check still fails the build.
+      - name: Security scan
+        run: bundle exec brakeman --no-pager --except EOLRuby,EOLRails
+
+      - name: Test
+        env:
+          RAILS_ENV: test
+        run: bin/rails db:test:prepare test
+
+      # A fresh database must build and seed, which is what bin/setup does.
+      - name: Seed a fresh database
+        env:
+          RAILS_ENV: development
+        run: bin/rails db:prepare
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

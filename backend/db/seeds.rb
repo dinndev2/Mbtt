@@ -452,9 +452,16 @@ Place.where(coord_status: "illustrative").destroy_all
 # ids now, so both are unreferenced.
 Stop.where(gtfs_id: %w[S_MOBO_POBLACION S_MASBATE_BAY_MOBO]).destroy_all
 
-# Survey respondents, and one recorded ride.
-local = User.find_or_create_by!(name: "Ana (local)") { |u| u.commuter_type = :local }
-User.find_or_create_by!(name: "Migs (traveller)") { |u| u.commuter_type = :traveller }
+# Survey respondents, and one recorded ride. They never sign in, so each gets a
+# random password only to satisfy has_secure_password.
+local = User.find_or_create_by!(name: "Ana (local)") do |u|
+  u.commuter_type = :local
+  u.password = SecureRandom.base58(24)
+end
+User.find_or_create_by!(name: "Migs (traveller)") do |u|
+  u.commuter_type = :traveller
+  u.password = SecureRandom.base58(24)
+end
 
 History.find_or_create_by!(user: local, trip: trip)
 
@@ -473,4 +480,6 @@ History.find_or_create_by!(user: local, trip: trip)
     island.description = attributes[:description]
   end
 end
-User.create!(email: 'admin@example.com', password: 'password', password_confirmation: 'password') if Rails.env.development?
+if Rails.env.development?
+  User.find_or_create_by!(email: 'admin@example.com') { |u| u.password = 'password' }
+end

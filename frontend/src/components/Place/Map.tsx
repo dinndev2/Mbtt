@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Tooltip} from 'react-leaflet'
 
 
 export default function Map ({ currentSelectedPlace}: {currentSelectedPlace: PlaceItem}) {
-  const { municipality, latitude, longitude, name } = currentSelectedPlace
+  const { latitude, longitude, name } = currentSelectedPlace
 
 
 
